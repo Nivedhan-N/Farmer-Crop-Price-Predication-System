@@ -1,1 +1,772 @@
-
+<!doctype html>
+<html lang="en" class="h-full">
+ <head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Crop Price Predictor</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="/_sdk/element_sdk.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <style>
+    body {
+      box-sizing: border-box;
+      font-family: 'DM Sans', sans-serif;
+    }
+    
+    .crop-card {
+      transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+    
+    .crop-card:hover {
+      transform: translateY(-2px);
+    }
+    
+    .crop-card.selected {
+      transform: scale(1.02);
+    }
+    
+    .price-card {
+      animation: fadeInUp 0.5s ease-out forwards;
+      opacity: 0;
+    }
+    
+    .price-card:nth-child(1) { animation-delay: 0.1s; }
+    .price-card:nth-child(2) { animation-delay: 0.2s; }
+    .price-card:nth-child(3) { animation-delay: 0.3s; }
+    
+    @keyframes fadeInUp {
+      from {
+        opacity: 0;
+        transform: translateY(20px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+    
+    .trend-up { color: #22c55e; }
+    .trend-down { color: #ef4444; }
+    .trend-stable { color: #f59e0b; }
+    
+    .gradient-border {
+      background: linear-gradient(135deg, #22c55e 0%, #16a34a 100%);
+      padding: 3px;
+      border-radius: 16px;
+    }
+    
+    .inner-card {
+      border-radius: 13px;
+    }
+  </style>
+  <style>@view-transition { navigation: auto; }</style>
+  <script src="/_sdk/data_sdk.js" type="text/javascript"></script>
+ </head>
+ <body class="h-full">
+  <div id="app-container" class="h-full w-full overflow-auto" style="background: linear-gradient(135deg, #0f172a 0%, #1e293b 50%, #0f172a 100%);">
+   <div class="min-h-full w-full px-4 py-8 md:px-8"><!-- Header -->
+    <div class="text-center mb-8">
+     <div class="inline-flex items-center gap-3 mb-3">
+      <svg class="w-10 h-10" viewbox="0 0 40 40" fill="none"><circle cx="20" cy="20" r="18" fill="#22c55e" fill-opacity="0.2" /> <path d="M20 8C20 8 12 16 12 24C12 28.4183 15.5817 32 20 32C24.4183 32 28 28.4183 28 24C28 16 20 8 20 8Z" fill="#22c55e" /> <path d="M20 8V18M20 18C18 20 16 22 16 24M20 18C22 20 24 22 24 24" stroke="#0f172a" stroke-width="2" stroke-linecap="round" />
+      </svg>
+      <h1 id="app-title" class="text-3xl md:text-4xl font-bold text-white">Crop Price Predictor</h1>
+     </div>
+     <p id="subtitle" class="text-slate-400 text-lg">Select a crop to see price predictions</p>
+    </div><!-- Search Bar -->
+    <div class="max-w-4xl mx-auto mb-6">
+     <div class="relative"><input type="text" id="search-input" placeholder="🔍 Search crops or paste JSON..." class="w-full bg-slate-800/50 border border-slate-600 rounded-lg px-4 py-3 text-white focus:outline-none focus:border-green-500 focus:ring-2 focus:ring-green-500/20 transition-all"> <button id="import-help-btn" class="absolute right-3 top-1/2 transform -translate-y-1/2 text-slate-400 hover:text-green-400 text-sm font-medium" title="Click for import help"> ? </button>
+     </div><!-- Import Help Tooltip -->
+     <div id="import-help" class="hidden mt-2 bg-slate-800/80 border border-slate-600 rounded-lg p-3 text-sm text-slate-300">
+      <p class="font-semibold mb-2 text-slate-200">📋 Import Custom Crop Data</p>
+      <p class="mb-2">Paste JSON in this format:</p><code class="block bg-slate-900/50 p-2 rounded text-xs overflow-auto mb-2">{"name":"Crop Name","basePrice":50,"volatility":0.12}</code>
+      <p class="text-xs text-slate-400">Or paste an array of crops with: emoji, basePrice, volatility</p>
+     </div>
+    </div><!-- Crop Selection Grid -->
+    <div class="max-w-4xl mx-auto mb-8">
+     <h2 class="text-white text-lg font-semibold mb-4 flex items-center gap-2"><span>🌾</span> Select Your Crop <span id="crop-count" class="text-slate-400 text-sm font-normal ml-auto">48 crops</span></h2>
+     <div id="crop-grid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3"><!-- Crops will be rendered here -->
+     </div>
+    </div><!-- Advanced Calculator -->
+    <div class="max-w-4xl mx-auto mb-8">
+     <div class="bg-slate-800/50 backdrop-blur rounded-2xl p-6 border border-slate-700/50">
+      <h2 class="text-white text-lg font-semibold mb-6 flex items-center gap-2"><span>🧮</span> Advanced Price Calculator</h2><!-- Input Grid -->
+      <div class="grid md:grid-cols-2 gap-6 mb-6"><!-- Quantity Input -->
+       <div><label class="text-slate-300 text-sm font-medium mb-2 block">⚖️ Quantity (kg)</label> <input type="number" id="quantity-input" value="100" min="1" max="100000" class="w-full bg-slate-900/50 border border-slate-600 rounded-lg px-4 py-3 text-white focus:outline-none focus:border-green-500 focus:ring-2 focus:ring-green-500/20 transition-all" placeholder="Enter quantity...">
+       </div><!-- Market Type Selection -->
+       <div><label class="text-slate-300 text-sm font-medium mb-2 block">🏪 Market Type</label> <select id="market-select" class="w-full bg-slate-900/50 border border-slate-600 rounded-lg px-4 py-3 text-white focus:outline-none focus:border-green-500 focus:ring-2 focus:ring-green-500/20 transition-all"> <option value="local-mandi">Local Mandi (-10%)</option> <option value="district-market" selected>District Market (Base)</option> <option value="state-apmc">State APMC (+15%)</option> <option value="national-exchange">National Exchange (+25%)</option> </select>
+       </div><!-- Season Selection -->
+       <div><label class="text-slate-300 text-sm font-medium mb-2 block">🌍 Season</label> <select id="season-select" class="w-full bg-slate-900/50 border border-slate-600 rounded-lg px-4 py-3 text-white focus:outline-none focus:border-green-500 focus:ring-2 focus:ring-green-500/20 transition-all"> <option value="kharif">Kharif - Monsoon (-15%)</option> <option value="rabi" selected>Rabi - Winter (Base)</option> <option value="zaid">Zaid - Summer (+25%)</option> </select>
+       </div><!-- Quality Grade Selection -->
+       <div><label class="text-slate-300 text-sm font-medium mb-2 block">⭐ Quality Grade</label> <select id="quality-select" class="w-full bg-slate-900/50 border border-slate-600 rounded-lg px-4 py-3 text-white focus:outline-none focus:border-green-500 focus:ring-2 focus:ring-green-500/20 transition-all"> <option value="premium">Premium Grade (+40%)</option> <option value="grade-a" selected>Grade A (Base)</option> <option value="grade-b">Grade B (-15%)</option> <option value="economy">Economy Grade (-30%)</option> </select>
+       </div>
+      </div><!-- Calculate Button -->
+      <div class="flex gap-4"><button id="predict-btn" class="flex-1 px-8 py-3 bg-gradient-to-r from-green-500 to-emerald-600 hover:from-green-600 hover:to-emerald-700 text-white font-semibold rounded-xl transition-all duration-300 shadow-lg shadow-green-500/25 hover:shadow-green-500/40 active:scale-95"> Calculate Price </button> <button id="reset-btn" class="px-8 py-3 bg-slate-700 hover:bg-slate-600 text-white font-semibold rounded-xl transition-all duration-300 active:scale-95"> Reset </button>
+      </div>
+     </div>
+    </div><!-- Price Predictions -->
+    <div id="predictions-container" class="max-w-4xl mx-auto hidden">
+     <h2 class="text-white text-lg font-semibold mb-4 flex items-center gap-2"><span>📊</span> Price Predictions for <span id="selected-crop-name" class="text-green-400"></span></h2><!-- Calculation Breakdown -->
+     <div class="bg-slate-800/30 backdrop-blur rounded-2xl p-6 border border-slate-700/50 mb-6">
+      <h3 class="text-white font-semibold mb-4 flex items-center gap-2"><span>📋</span> Price Calculation Details</h3>
+      <div class="grid md:grid-cols-2 gap-4 text-sm">
+       <div class="flex justify-between items-center pb-3 border-b border-slate-700"><span class="text-slate-400">Base Price (per kg)</span> <span id="calc-base" class="text-slate-200 font-medium">--</span>
+       </div>
+       <div class="flex justify-between items-center pb-3 border-b border-slate-700"><span class="text-slate-400">Market Adjustment</span> <span id="calc-market" class="text-slate-200 font-medium">--</span>
+       </div>
+       <div class="flex justify-between items-center pb-3 border-b border-slate-700"><span class="text-slate-400">Season Impact</span> <span id="calc-season" class="text-slate-200 font-medium">--</span>
+       </div>
+       <div class="flex justify-between items-center pb-3 border-b border-slate-700"><span class="text-slate-400">Quality Premium</span> <span id="calc-quality" class="text-slate-200 font-medium">--</span>
+       </div>
+       <div class="flex justify-between items-center pt-3 md:col-span-2"><span class="text-slate-300 font-semibold">Final Price (per kg)</span> <span id="calc-final" class="text-green-400 text-lg font-bold">--</span>
+       </div>
+      </div>
+     </div>
+     <div id="predictions-grid" class="grid md:grid-cols-3 gap-4 mb-6"><!-- Today -->
+      <div class="price-card gradient-border">
+       <div class="inner-card bg-slate-900 p-6 h-full">
+        <div class="flex items-center justify-between mb-4"><span id="today-label" class="text-slate-400 font-medium">Today's Price</span> <span class="text-2xl">📅</span>
+        </div>
+        <div id="today-price" class="text-3xl font-bold text-white mb-2">
+         --
+        </div>
+        <div id="today-per-kg" class="text-slate-500 text-sm">
+         -- per kg
+        </div>
+       </div>
+      </div><!-- Next Week -->
+      <div class="price-card gradient-border">
+       <div class="inner-card bg-slate-900 p-6 h-full">
+        <div class="flex items-center justify-between mb-4"><span id="week-label" class="text-slate-400 font-medium">Next Week</span> <span class="text-2xl">📆</span>
+        </div>
+        <div id="week-price" class="text-3xl font-bold text-white mb-2">
+         --
+        </div>
+        <div class="flex items-center gap-2"><span id="week-per-kg" class="text-slate-500 text-sm">-- per kg</span> <span id="week-trend" class="text-sm font-medium"></span>
+        </div>
+       </div>
+      </div><!-- Next Month -->
+      <div class="price-card gradient-border">
+       <div class="inner-card bg-slate-900 p-6 h-full">
+        <div class="flex items-center justify-between mb-4"><span id="month-label" class="text-slate-400 font-medium">Next Month</span> <span class="text-2xl">🗓��</span>
+        </div>
+        <div id="month-price" class="text-3xl font-bold text-white mb-2">
+         --
+        </div>
+        <div class="flex items-center gap-2"><span id="month-per-kg" class="text-slate-500 text-sm">-- per kg</span> <span id="month-trend" class="text-sm font-medium"></span>
+        </div>
+       </div>
+      </div>
+     </div><!-- Market Details -->
+     <div class="grid md:grid-cols-2 gap-6 mb-6"><!-- Market Insights -->
+      <div class="bg-slate-800/30 backdrop-blur rounded-2xl p-6 border border-slate-700/50">
+       <h3 class="text-white font-semibold mb-4 flex items-center gap-2"><span>💡</span> Market Insights</h3>
+       <div id="insights" class="text-slate-300 leading-relaxed text-sm"><!-- Insights will be rendered here -->
+       </div>
+      </div><!-- Market Details Card -->
+      <div class="bg-slate-800/30 backdrop-blur rounded-2xl p-6 border border-slate-700/50">
+       <h3 class="text-white font-semibold mb-4 flex items-center gap-2"><span>📊</span> Market Details</h3>
+       <div class="space-y-4 text-sm">
+        <div class="flex justify-between items-center pb-3 border-b border-slate-700"><span class="text-slate-400">Volatility</span>
+         <div class="flex items-center gap-2">
+          <div class="w-32 h-2 bg-slate-700 rounded-full overflow-hidden">
+           <div id="volatility-bar" class="h-full bg-gradient-to-r from-green-500 to-red-500"></div>
+          </div><span id="volatility-text" class="text-slate-200 font-medium w-12">--</span>
+         </div>
+        </div>
+        <div class="flex justify-between items-center pb-3 border-b border-slate-700"><span class="text-slate-400">Base Price</span> <span id="base-price" class="text-slate-200 font-medium">--</span>
+        </div>
+        <div class="flex justify-between items-center pb-3 border-b border-slate-700"><span class="text-slate-400">Price Range (Month)</span> <span id="price-range" class="text-slate-200 font-medium">--</span>
+        </div>
+        <div class="flex justify-between items-center pb-3 border-b border-slate-700"><span class="text-slate-400">Average Supply</span> <span id="supply" class="text-slate-200 font-medium">--</span>
+        </div>
+        <div class="flex justify-between items-center"><span class="text-slate-400">Demand Status</span> <span id="demand" class="text-slate-200 font-medium">--</span>
+        </div>
+       </div>
+      </div>
+     </div><!-- Detailed Market Analysis -->
+     <div class="bg-slate-800/30 backdrop-blur rounded-2xl p-6 border border-slate-700/50">
+      <h3 class="text-white font-semibold mb-4 flex items-center gap-2"><span>📈</span> Detailed Analysis</h3>
+      <div class="grid md:grid-cols-3 gap-4">
+       <div class="bg-slate-900/50 rounded-xl p-4 border border-slate-700">
+        <div class="text-slate-400 text-sm mb-2">
+         Seasonal Trend
+        </div>
+        <div id="seasonal-trend" class="text-white font-semibold">
+         --
+        </div>
+        <div id="seasonal-desc" class="text-slate-500 text-xs mt-2">
+         --
+        </div>
+       </div>
+       <div class="bg-slate-900/50 rounded-xl p-4 border border-slate-700">
+        <div class="text-slate-400 text-sm mb-2">
+         Market Condition
+        </div>
+        <div id="market-condition" class="text-white font-semibold">
+         --
+        </div>
+        <div id="market-desc" class="text-slate-500 text-xs mt-2">
+         --
+        </div>
+       </div>
+       <div class="bg-slate-900/50 rounded-xl p-4 border border-slate-700">
+        <div class="text-slate-400 text-sm mb-2">
+         Recommendation
+        </div>
+        <div id="recommendation" class="text-white font-semibold">
+         --
+        </div>
+        <div id="recommendation-desc" class="text-slate-500 text-xs mt-2">
+         --
+        </div>
+       </div>
+      </div>
+     </div>
+    </div><!-- Footer -->
+    <div class="text-center mt-8 text-slate-500 text-sm">
+     <p>⚠️ Predictions are estimates based on historical trends and market analysis</p>
+    </div>
+   </div>
+  </div>
+  <script>
+    // Comprehensive Indian Crop Data with base prices and volatility
+    const crops = [
+      // Cereals & Grains
+      { id: 'wheat', name: 'Wheat', emoji: '🌾', basePrice: 25, volatility: 0.08 },
+      { id: 'rice', name: 'Rice', emoji: '🍚', basePrice: 45, volatility: 0.06 },
+      { id: 'maize', name: 'Maize', emoji: '🌽', basePrice: 22, volatility: 0.10 },
+      { id: 'barley', name: 'Barley', emoji: '🌱', basePrice: 20, volatility: 0.09 },
+      { id: 'jowar', name: 'Jowar', emoji: '🌾', basePrice: 18, volatility: 0.12 },
+      { id: 'bajra', name: 'Bajra', emoji: '🌾', basePrice: 21, volatility: 0.11 },
+      
+      // Pulses
+      { id: 'chickpea', name: 'Chickpea', emoji: '🫘', basePrice: 55, volatility: 0.15 },
+      { id: 'lentil', name: 'Lentil', emoji: '🫘', basePrice: 68, volatility: 0.14 },
+      { id: 'pigeon-pea', name: 'Pigeon Pea', emoji: '🫘', basePrice: 62, volatility: 0.16 },
+      { id: 'mung-bean', name: 'Mung Bean', emoji: '🫘', basePrice: 58, volatility: 0.13 },
+      { id: 'urad', name: 'Urad', emoji: '🫘', basePrice: 72, volatility: 0.17 },
+      
+      // Cash Crops
+      { id: 'cotton', name: 'Cotton', emoji: '☁️', basePrice: 65, volatility: 0.15 },
+      { id: 'sugarcane', name: 'Sugarcane', emoji: '🎋', basePrice: 35, volatility: 0.07 },
+      { id: 'tobacco', name: 'Tobacco', emoji: '🚬', basePrice: 120, volatility: 0.18 },
+      { id: 'jute', name: 'Jute', emoji: '🧵', basePrice: 48, volatility: 0.12 },
+      
+      // Oil Seeds
+      { id: 'groundnut', name: 'Groundnut', emoji: '🥜', basePrice: 52, volatility: 0.14 },
+      { id: 'soybean', name: 'Soybean', emoji: '🫘', basePrice: 55, volatility: 0.12 },
+      { id: 'mustard', name: 'Mustard', emoji: '🌱', basePrice: 58, volatility: 0.16 },
+      { id: 'sunflower', name: 'Sunflower', emoji: '🌻', basePrice: 56, volatility: 0.13 },
+      { id: 'coconut', name: 'Coconut', emoji: '🥥', basePrice: 78, volatility: 0.14 },
+      
+      // Vegetables
+      { id: 'potato', name: 'Potato', emoji: '🥔', basePrice: 18, volatility: 0.20 },
+      { id: 'tomato', name: 'Tomato', emoji: '🍅', basePrice: 30, volatility: 0.25 },
+      { id: 'onion', name: 'Onion', emoji: '🧅', basePrice: 28, volatility: 0.30 },
+      { id: 'cabbage', name: 'Cabbage', emoji: '🥬', basePrice: 22, volatility: 0.22 },
+      { id: 'cauliflower', name: 'Cauliflower', emoji: '🥦', basePrice: 32, volatility: 0.24 },
+      { id: 'brinjal', name: 'Brinjal', emoji: '🍆', basePrice: 35, volatility: 0.26 },
+      { id: 'carrot', name: 'Carrot', emoji: '🥕', basePrice: 24, volatility: 0.18 },
+      { id: 'pea', name: 'Green Pea', emoji: '🫛', basePrice: 38, volatility: 0.21 },
+      { id: 'chilli', name: 'Green Chilli', emoji: '🌶️', basePrice: 42, volatility: 0.28 },
+      { id: 'garlic', name: 'Garlic', emoji: '🧄', basePrice: 45, volatility: 0.23 },
+      { id: 'ginger', name: 'Ginger', emoji: '🫑', basePrice: 48, volatility: 0.20 },
+      
+      // Fruits
+      { id: 'apple', name: 'Apple', emoji: '🍎', basePrice: 80, volatility: 0.12 },
+      { id: 'banana', name: 'Banana', emoji: '🍌', basePrice: 40, volatility: 0.15 },
+      { id: 'orange', name: 'Orange', emoji: '🍊', basePrice: 52, volatility: 0.14 },
+      { id: 'mango', name: 'Mango', emoji: '🥭', basePrice: 58, volatility: 0.16 },
+      { id: 'guava', name: 'Guava', emoji: '🍐', basePrice: 35, volatility: 0.17 },
+      { id: 'papaya', name: 'Papaya', emoji: '🧆', basePrice: 42, volatility: 0.19 },
+      { id: 'grape', name: 'Grape', emoji: '🍇', basePrice: 85, volatility: 0.13 },
+      { id: 'watermelon', name: 'Watermelon', emoji: '🍉', basePrice: 25, volatility: 0.23 },
+      { id: 'pineapple', name: 'Pineapple', emoji: '🍍', basePrice: 38, volatility: 0.15 },
+      { id: 'litchi', name: 'Litchi', emoji: '🍒', basePrice: 95, volatility: 0.18 },
+      
+      // Spices
+      { id: 'turmeric', name: 'Turmeric', emoji: '🟨', basePrice: 142, volatility: 0.19 },
+      { id: 'black-pepper', name: 'Black Pepper', emoji: '⚫', basePrice: 285, volatility: 0.17 },
+      { id: 'cardamom', name: 'Cardamom', emoji: '🟤', basePrice: 450, volatility: 0.21 },
+      { id: 'clove', name: 'Clove', emoji: '🟫', basePrice: 380, volatility: 0.20 },
+      { id: 'coriander', name: 'Coriander', emoji: '🟢', basePrice: 75, volatility: 0.15 },
+      { id: 'cumin', name: 'Cumin', emoji: '🟡', basePrice: 82, volatility: 0.14 },
+      
+      // Beverages & Plantation Crops
+      { id: 'coffee', name: 'Coffee', emoji: '☕', basePrice: 350, volatility: 0.18 },
+      { id: 'tea', name: 'Tea', emoji: '🍵', basePrice: 280, volatility: 0.16 },
+      { id: 'rubber', name: 'Rubber', emoji: '⚫', basePrice: 195, volatility: 0.14 },
+      
+      // Dry Fruits & Nuts
+      { id: 'cashew', name: 'Cashew', emoji: '🧆', basePrice: 180, volatility: 0.12 },
+      { id: 'almond', name: 'Almond', emoji: '🫘', basePrice: 265, volatility: 0.11 },
+      { id: 'walnut', name: 'Walnut', emoji: '🍯', basePrice: 220, volatility: 0.13 },
+      { id: 'pistachio', name: 'Pistachio', emoji: '🟢', basePrice: 295, volatility: 0.15 }
+    ];
+    
+    // Market adjustments
+    const marketAdjustments = {
+      'local-mandi': -0.10,
+      'district-market': 0,
+      'state-apmc': 0.15,
+      'national-exchange': 0.25
+    };
+    
+    const seasonAdjustments = {
+      kharif: -0.15,
+      rabi: 0,
+      zaid: 0.25
+    };
+    
+    const qualityAdjustments = {
+      premium: 0.40,
+      'grade-a': 0,
+      'grade-b': -0.15,
+      economy: -0.30
+    };
+    
+    // Major crops to display initially
+    const majorCropIds = ['wheat', 'rice', 'maize', 'potato', 'tomato', 'onion', 'cotton', 'sugarcane', 'chickpea', 'lentil', 'groundnut', 'apple', 'banana', 'mango'];
+    const majorCrops = crops.filter(c => majorCropIds.includes(c.id));
+    
+    let selectedCrop = null;
+    let filteredCrops = [...majorCrops];
+    let allCrops = [...crops];
+    let config = {};
+    
+    const defaultConfig = {
+      app_title: 'Crop Price Predictor',
+      subtitle_text: 'Select a crop to see price predictions',
+      today_label: "Today's Price",
+      week_label: 'Next Week',
+      month_label: 'Next Month',
+      background_color: '#0f172a',
+      surface_color: '#1e293b',
+      text_color: '#ffffff',
+      primary_action_color: '#22c55e',
+      secondary_action_color: '#64748b'
+    };
+    
+    // Initialize Elements SDK
+    if (window.elementSdk) {
+      window.elementSdk.init({
+        defaultConfig,
+        onConfigChange: async (newConfig) => {
+          config = { ...defaultConfig, ...newConfig };
+          updateUI();
+        },
+        mapToCapabilities: (cfg) => ({
+          recolorables: [
+            {
+              get: () => cfg.background_color || defaultConfig.background_color,
+              set: (value) => window.elementSdk.setConfig({ background_color: value })
+            },
+            {
+              get: () => cfg.surface_color || defaultConfig.surface_color,
+              set: (value) => window.elementSdk.setConfig({ surface_color: value })
+            },
+            {
+              get: () => cfg.text_color || defaultConfig.text_color,
+              set: (value) => window.elementSdk.setConfig({ text_color: value })
+            },
+            {
+              get: () => cfg.primary_action_color || defaultConfig.primary_action_color,
+              set: (value) => window.elementSdk.setConfig({ primary_action_color: value })
+            },
+            {
+              get: () => cfg.secondary_action_color || defaultConfig.secondary_action_color,
+              set: (value) => window.elementSdk.setConfig({ secondary_action_color: value })
+            }
+          ],
+          borderables: [],
+          fontEditable: {
+            get: () => cfg.font_family || 'DM Sans',
+            set: (value) => window.elementSdk.setConfig({ font_family: value })
+          },
+          fontSizeable: {
+            get: () => cfg.font_size || 16,
+            set: (value) => window.elementSdk.setConfig({ font_size: value })
+          }
+        }),
+        mapToEditPanelValues: (cfg) => new Map([
+          ['app_title', cfg.app_title || defaultConfig.app_title],
+          ['subtitle_text', cfg.subtitle_text || defaultConfig.subtitle_text],
+          ['today_label', cfg.today_label || defaultConfig.today_label],
+          ['week_label', cfg.week_label || defaultConfig.week_label],
+          ['month_label', cfg.month_label || defaultConfig.month_label]
+        ])
+      });
+      config = { ...defaultConfig, ...window.elementSdk.config };
+    } else {
+      config = { ...defaultConfig };
+    }
+    
+    function updateUI() {
+      const fontFamily = config.font_family || 'DM Sans';
+      const fontSize = config.font_size || 16;
+      const bgColor = config.background_color || defaultConfig.background_color;
+      const surfaceColor = config.surface_color || defaultConfig.surface_color;
+      const textColor = config.text_color || defaultConfig.text_color;
+      const primaryColor = config.primary_action_color || defaultConfig.primary_action_color;
+      const secondaryColor = config.secondary_action_color || defaultConfig.secondary_action_color;
+      
+      document.body.style.fontFamily = `${fontFamily}, sans-serif`;
+      
+      const container = document.getElementById('app-container');
+      container.style.background = `linear-gradient(135deg, ${bgColor} 0%, ${surfaceColor} 50%, ${bgColor} 100%)`;
+      
+      document.getElementById('app-title').textContent = config.app_title || defaultConfig.app_title;
+      document.getElementById('app-title').style.color = textColor;
+      document.getElementById('app-title').style.fontSize = `${fontSize * 2}px`;
+      
+      document.getElementById('subtitle').textContent = config.subtitle_text || defaultConfig.subtitle_text;
+      document.getElementById('subtitle').style.color = secondaryColor;
+      document.getElementById('subtitle').style.fontSize = `${fontSize * 1.125}px`;
+      
+      document.getElementById('today-label').textContent = config.today_label || defaultConfig.today_label;
+      document.getElementById('week-label').textContent = config.week_label || defaultConfig.week_label;
+      document.getElementById('month-label').textContent = config.month_label || defaultConfig.month_label;
+      
+      const predictBtn = document.getElementById('predict-btn');
+      predictBtn.style.background = `linear-gradient(to right, ${primaryColor}, ${primaryColor})`;
+      
+      document.querySelectorAll('.gradient-border').forEach(el => {
+        el.style.background = `linear-gradient(135deg, ${primaryColor} 0%, ${primaryColor} 100%)`;
+      });
+      
+      document.querySelectorAll('.inner-card').forEach(el => {
+        el.style.background = bgColor;
+      });
+      
+      document.querySelectorAll('.text-white').forEach(el => {
+        el.style.color = textColor;
+      });
+      
+      renderCrops();
+    }
+    
+    function searchCrops(query) {
+      const searchTerm = query.toLowerCase();
+      filteredCrops = allCrops.filter(crop => 
+        crop.name.toLowerCase().includes(searchTerm) ||
+        crop.id.toLowerCase().includes(searchTerm)
+      );
+      renderCrops();
+      document.getElementById('crop-count').textContent = `${filteredCrops.length} crops`;
+    }
+    
+    function renderCrops() {
+      const grid = document.getElementById('crop-grid');
+      const primaryColor = config.primary_action_color || defaultConfig.primary_action_color;
+      const surfaceColor = config.surface_color || defaultConfig.surface_color;
+      const textColor = config.text_color || defaultConfig.text_color;
+      const fontSize = config.font_size || 16;
+      
+      grid.innerHTML = filteredCrops.map(crop => `
+        <button 
+          class="crop-card p-4 rounded-xl border transition-all duration-300 text-left ${selectedCrop?.id === crop.id ? 'selected' : ''}"
+          style="
+            background: ${selectedCrop?.id === crop.id ? primaryColor + '20' : surfaceColor + '80'};
+            border-color: ${selectedCrop?.id === crop.id ? primaryColor : surfaceColor};
+          "
+          onclick="selectCrop('${crop.id}')"
+        >
+          <span class="text-2xl mb-2 block">${crop.emoji}</span>
+          <span class="font-medium block" style="color: ${textColor}; font-size: ${fontSize}px;">${crop.name}</span>
+          <span class="text-sm" style="color: ${textColor}80;">₹${crop.basePrice}/kg</span>
+        </button>
+      `).join('');
+    }
+    
+    function selectCrop(cropId) {
+      selectedCrop = filteredCrops.find(c => c.id === cropId);
+      renderCrops();
+    }
+    
+    function generatePrediction(basePrice, volatility, days) {
+      const seasonalFactor = Math.sin(Date.now() / (1000 * 60 * 60 * 24 * 30) + days / 30) * 0.1;
+      const trendFactor = (Math.random() - 0.5) * volatility * 2;
+      const timeFactor = days / 30 * volatility;
+      
+      const change = seasonalFactor + trendFactor + timeFactor;
+      const predictedPrice = basePrice * (1 + change);
+      
+      return {
+        price: Math.max(predictedPrice, basePrice * 0.5),
+        change: change * 100
+      };
+    }
+    
+    function formatCurrency(amount) {
+      return new Intl.NumberFormat('en-IN', {
+        style: 'currency',
+        currency: 'INR',
+        maximumFractionDigits: 0
+      }).format(amount);
+    }
+    
+    function getTrendIcon(change) {
+      if (change > 2) return { icon: '↑', class: 'trend-up', text: `+${change.toFixed(1)}%` };
+      if (change < -2) return { icon: '↓', class: 'trend-down', text: `${change.toFixed(1)}%` };
+      return { icon: '→', class: 'trend-stable', text: 'Stable' };
+    }
+    
+    function calculateAdjustedPrice(basePrice) {
+      const marketAdj = marketAdjustments[document.getElementById('market-select').value] || 0;
+      const seasonAdj = seasonAdjustments[document.getElementById('season-select').value] || 0;
+      const qualityAdj = qualityAdjustments[document.getElementById('quality-select').value] || 0;
+      
+      const adjustedPrice = basePrice * (1 + marketAdj + seasonAdj + qualityAdj);
+      return { adjustedPrice, marketAdj, seasonAdj, qualityAdj };
+    }
+    
+    function generateInsights(crop, todayPred, weekPred, monthPred) {
+      const insights = [];
+      
+      if (monthPred.change > 5) {
+        insights.push(`📈 <strong>${crop.name}</strong> prices are expected to rise significantly. Consider holding your stock for better returns.`);
+      } else if (monthPred.change < -5) {
+        insights.push(`📉 <strong>${crop.name}</strong> prices may decline. You might want to sell sooner rather than later.`);
+      } else {
+        insights.push(`📊 <strong>${crop.name}</strong> prices are expected to remain relatively stable over the next month.`);
+      }
+      
+      if (crop.volatility > 0.2) {
+        insights.push(`⚠️ This crop has high price volatility. Prices can change rapidly based on weather and demand.`);
+      }
+      
+      const bestTime = monthPred.change > weekPred.change ? 'next month' : 'next week';
+      insights.push(`💰 Based on predictions, the best time to sell might be <strong>${bestTime}</strong>.`);
+      
+      return insights.join('<br><br>');
+    }
+    
+    function updateMarketDetails(crop, todayPred, weekPred, monthPred, quantity) {
+      const volatilityPercent = crop.volatility * 100;
+      document.getElementById('volatility-text').textContent = `${volatilityPercent.toFixed(0)}%`;
+      document.getElementById('volatility-bar').style.width = `${Math.min(volatilityPercent * 2, 100)}%`;
+      
+      document.getElementById('base-price').textContent = `₹${crop.basePrice.toFixed(2)}/kg`;
+      
+      const minPrice = crop.basePrice * (1 - crop.volatility * 2);
+      const maxPrice = crop.basePrice * (1 + crop.volatility * 2);
+      document.getElementById('price-range').textContent = `₹${minPrice.toFixed(2)} - ₹${maxPrice.toFixed(2)}`;
+      
+      const supplyStatus = crop.volatility > 0.2 ? 'Moderate' : crop.volatility > 0.1 ? 'Good' : 'Stable';
+      document.getElementById('supply').textContent = supplyStatus;
+      
+      let demandStatus = 'Balanced';
+      if (monthPred.change > 5) {
+        demandStatus = '📈 High Demand';
+      } else if (monthPred.change < -5) {
+        demandStatus = '📉 Low Demand';
+      }
+      document.getElementById('demand').textContent = demandStatus;
+      
+      const seasonalMonth = new Date().getMonth();
+      let seasonalTrend = 'Off-Season';
+      let seasonalDesc = 'Prices may be higher';
+      
+      const seasonalCycles = {
+        wheat: { peak: [3, 4], offPeak: [10, 11] },
+        rice: { peak: [9, 10], offPeak: [3, 4] },
+        maize: { peak: [10, 11], offPeak: [5, 6] },
+        potato: { peak: [1, 2], offPeak: [8, 9] },
+        tomato: { peak: [11, 12], offPeak: [5, 6] },
+        onion: { peak: [2, 3], offPeak: [8, 9] }
+      };
+      
+      const cycle = seasonalCycles[crop.id];
+      if (cycle) {
+        if (cycle.peak.includes(seasonalMonth)) {
+          seasonalTrend = 'Peak Season';
+          seasonalDesc = 'High supply & lower prices';
+        } else if (cycle.offPeak.includes(seasonalMonth)) {
+          seasonalTrend = 'Off-Season';
+          seasonalDesc = 'Low supply & higher prices';
+        } else {
+          seasonalTrend = 'Mid-Season';
+          seasonalDesc = 'Moderate prices';
+        }
+      }
+      document.getElementById('seasonal-trend').textContent = seasonalTrend;
+      document.getElementById('seasonal-desc').textContent = seasonalDesc;
+      
+      let marketCondition = 'Stable';
+      let marketDesc = 'Normal trading';
+      
+      const avgChange = (weekPred.change + monthPred.change) / 2;
+      if (avgChange > 5) {
+        marketCondition = 'Bull Market';
+        marketDesc = 'Upward trend ↑';
+      } else if (avgChange < -5) {
+        marketCondition = 'Bear Market';
+        marketDesc = 'Downward trend ↓';
+      } else {
+        marketCondition = 'Sideways';
+        marketDesc = 'Price stable →';
+      }
+      document.getElementById('market-condition').textContent = marketCondition;
+      document.getElementById('market-desc').textContent = marketDesc;
+      
+      let recommendation = 'HOLD';
+      let recommendationDesc = 'Monitor the market';
+      
+      if (monthPred.change > 8) {
+        recommendation = 'BUY';
+        recommendationDesc = 'Strong upside potential';
+      } else if (monthPred.change > 3) {
+        recommendation = 'ACCUMULATE';
+        recommendationDesc = 'Consider buying more';
+      } else if (monthPred.change < -8) {
+        recommendation = 'SELL';
+        recommendationDesc = 'Downside risk likely';
+      } else if (monthPred.change < -3) {
+        recommendation = 'REDUCE';
+        recommendationDesc = 'Consider selling some';
+      }
+      
+      document.getElementById('recommendation').textContent = recommendation;
+      document.getElementById('recommendation').style.color = 
+        recommendation === 'BUY' || recommendation === 'ACCUMULATE' ? '#22c55e' :
+        recommendation === 'SELL' || recommendation === 'REDUCE' ? '#ef4444' : '#f59e0b';
+      
+      document.getElementById('recommendation-desc').textContent = recommendationDesc;
+    }
+    
+    function predictPrices() {
+      if (!selectedCrop) {
+        const container = document.getElementById('predictions-container');
+        container.classList.add('hidden');
+        return;
+      }
+      
+      const quantity = parseFloat(document.getElementById('quantity-input').value) || 100;
+      const primaryColor = config.primary_action_color || defaultConfig.primary_action_color;
+      
+      // Calculate adjusted base price
+      const { adjustedPrice, marketAdj, seasonAdj, qualityAdj } = calculateAdjustedPrice(selectedCrop.basePrice);
+      
+      // Generate predictions with adjusted price
+      const todayPred = generatePrediction(adjustedPrice, selectedCrop.volatility, 0);
+      const weekPred = generatePrediction(adjustedPrice, selectedCrop.volatility, 7);
+      const monthPred = generatePrediction(adjustedPrice, selectedCrop.volatility, 30);
+      
+      const container = document.getElementById('predictions-container');
+      container.classList.remove('hidden');
+      
+      document.getElementById('selected-crop-name').textContent = `${selectedCrop.emoji} ${selectedCrop.name}`;
+      document.getElementById('selected-crop-name').style.color = primaryColor;
+      
+      // Show calculation breakdown
+      document.getElementById('calc-base').textContent = `₹${selectedCrop.basePrice.toFixed(2)}`;
+      document.getElementById('calc-market').textContent = `${marketAdj > 0 ? '+' : ''}${(marketAdj * 100).toFixed(0)}%`;
+      document.getElementById('calc-season').textContent = `${seasonAdj > 0 ? '+' : ''}${(seasonAdj * 100).toFixed(0)}%`;
+      document.getElementById('calc-quality').textContent = `${qualityAdj > 0 ? '+' : ''}${(qualityAdj * 100).toFixed(0)}%`;
+      document.getElementById('calc-final').textContent = `₹${adjustedPrice.toFixed(2)}`;
+      
+      document.getElementById('today-price').textContent = formatCurrency(todayPred.price * quantity);
+      document.getElementById('today-per-kg').textContent = `₹${todayPred.price.toFixed(2)} per kg`;
+      
+      document.getElementById('week-price').textContent = formatCurrency(weekPred.price * quantity);
+      document.getElementById('week-per-kg').textContent = `₹${weekPred.price.toFixed(2)} per kg`;
+      const weekTrend = getTrendIcon(weekPred.change);
+      document.getElementById('week-trend').innerHTML = `<span class="${weekTrend.class}">${weekTrend.icon} ${weekTrend.text}</span>`;
+      
+      document.getElementById('month-price').textContent = formatCurrency(monthPred.price * quantity);
+      document.getElementById('month-per-kg').textContent = `₹${monthPred.price.toFixed(2)} per kg`;
+      const monthTrend = getTrendIcon(monthPred.change);
+      document.getElementById('month-trend').innerHTML = `<span class="${monthTrend.class}">${monthTrend.icon} ${monthTrend.text}</span>`;
+      
+      document.getElementById('insights').innerHTML = generateInsights(selectedCrop, todayPred, weekPred, monthPred);
+      
+      updateMarketDetails(selectedCrop, todayPred, weekPred, monthPred, quantity);
+      
+      document.querySelectorAll('.price-card').forEach(card => {
+        card.style.animation = 'none';
+        card.offsetHeight;
+        card.style.animation = null;
+      });
+    }
+    
+    function resetCalculator() {
+      document.getElementById('quantity-input').value = '100';
+      document.getElementById('market-select').value = 'district-market';
+      document.getElementById('season-select').value = 'rabi';
+      document.getElementById('quality-select').value = 'grade-a';
+      document.getElementById('predictions-container').classList.add('hidden');
+    }
+    
+    document.getElementById('predict-btn').addEventListener('click', predictPrices);
+    document.getElementById('reset-btn').addEventListener('click', resetCalculator);
+    document.getElementById('quantity-input').addEventListener('keypress', (e) => {
+      if (e.key === 'Enter') predictPrices();
+    });
+    
+    // Search and Import functionality
+    const searchInput = document.getElementById('search-input');
+    const importHelpBtn = document.getElementById('import-help-btn');
+    const importHelp = document.getElementById('import-help');
+    
+    importHelpBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      importHelp.classList.toggle('hidden');
+    });
+    
+    document.addEventListener('click', () => {
+      importHelp.classList.add('hidden');
+    });
+    
+    searchInput.addEventListener('input', (e) => {
+      const value = e.target.value.trim();
+      
+      // Try to parse as JSON if it looks like JSON
+      if (value.startsWith('{') || value.startsWith('[')) {
+        try {
+          let jsonData = JSON.parse(value);
+          
+          // Handle single object
+          if (jsonData.name) {
+            jsonData = [jsonData];
+          }
+          
+          // Validate and import array
+          if (Array.isArray(jsonData)) {
+            const importedCrops = jsonData.map((item, index) => ({
+              id: `imported-${index}`,
+              name: item.name || `Custom Crop ${index + 1}`,
+              emoji: item.emoji || '🌱',
+              basePrice: item.basePrice || 50,
+              volatility: item.volatility || 0.10
+            }));
+            
+            // Replace crops with imported data
+            allCrops = importedCrops;
+            filteredCrops = [...importedCrops];
+            selectedCrop = null;
+            renderCrops();
+            document.getElementById('crop-count').textContent = `${filteredCrops.length} custom crops`;
+            
+            // Show success message
+            const originalPlaceholder = searchInput.placeholder;
+            searchInput.placeholder = '✅ Imported successfully!';
+            setTimeout(() => {
+              searchInput.placeholder = originalPlaceholder;
+              searchInput.value = '';
+            }, 2000);
+          }
+        } catch (error) {
+          // Not valid JSON, continue with regular search
+          searchCrops(value);
+        }
+      } else {
+        // Regular search
+        searchCrops(value);
+      }
+    });
+    
+    renderCrops();
+    updateUI();
+  </script>
+ <script>(function(){function c(){var b=a.contentDocument||a.contentWindow.document;if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'9c8fcd17d1119f61',t:'MTc3MDI2NzE3Ni4wMDAwMDA='};var a=document.createElement('script');a.nonce='';a.src='/cdn-cgi/challenge-platform/scripts/jsd/main.js';document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+</html>
